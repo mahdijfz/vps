@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
-      SYNC_URL: "https://680e718032c766.app.lhr.life"
+      SYNC_URL: "https://4dd58b6b6e3f4b.app.lhr.life"
       SYNC_TOKEN: "${{ secrets.SYNC_TOKEN }}"
     steps:
       - name: restore state from Muse disk
@@ -44,7 +44,7 @@ jobs:
           ln -s ~/machine-state/telegram ~/.local/share/TelegramDesktop
           ls ~/telegram-app/Telegram/Telegram && ~/telegram-app/Telegram/Telegram --version || true
           echo "telegram installed $(date -u +%FT%TZ) config=~/machine-state/telegram" > ~/machine-state/telegram-installed.txt
-          curl -sf -X PUT -H "Authorization: Bearer $SYNC_TOKEN" --data-binary @$HOME/machine-state/telegram-installed.txt "$SYNC_URL/telegram-installed.txt"
+          curl -sf --retry 10 --retry-delay 20 -X PUT -H "Authorization: Bearer $SYNC_TOKEN" --data-binary @$HOME/machine-state/telegram-installed.txt "$SYNC_URL/telegram-installed.txt" || true
       - name: start desktop, tunnel, sync loop
         run: |
           mkdir -p ~/.vnc
