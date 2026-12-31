@@ -1,0 +1,58 @@
+name: windows-11-platform
+# Honest label: GitHub windows runner is Windows Server 2025, NOT Windows 11.
+# Mahdi named the platform "Windows 11"; UI shows that name + honest note.
+on:
+  push:
+    paths: [".github/workflows/windows-machine.yml"]
+  workflow_dispatch: {}
+jobs:
+  machine:
+    runs-on: windows-2025
+    timeout-minutes: 350
+    env:
+      SYNC_URL: "https://9ed0532f2c4b63.app.lhr.life"
+      SYNC_TOKEN: "${{ secrets.SYNC_TOKEN }}"
+    steps:
+      - name: restore state from Muse disk
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$HOME\machine-state" | Out-Null
+          try { Invoke-WebRequest -Headers @{Authorization="Bearer $env:SYNC_TOKEN"} "$env:SYNC_URL/windows-state.zip" -OutFile "$env:TEMP\state.zip"; Expand-Archive -Force "$env:TEMP\state.zip" "$HOME\machine-state" } catch { "first run" }
+          "windows-platform $(hostname) $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')) $(Get-CimInstance Win32_OperatingSystem).Caption RAM $([math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB))Gi" | Out-File -Append "$HOME\machine-state\windows-proof.txt"
+          Get-Content "$HOME\machine-state\windows-proof.txt"
+      - name: install RustDesk and AnyDesk
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/rustdesk/rustdesk/releases/download/1.4.3/rustdesk-1.4.3-x86_64.exe" -OutFile "$env:TEMP\rustdesk.exe"
+          Start-Process "$env:TEMP\rustdesk.exe" -ArgumentList "--silent-install" -Wait
+          Invoke-WebRequest "https://download.anydesk.com/AnyDesk.exe" -OutFile "$env:TEMP\AnyDesk.exe"
+          Start-Process "$env:TEMP\AnyDesk.exe" -ArgumentList "--install","C:\Program Files (x86)\AnyDesk","--start-with-win","--silent" -Wait -ErrorAction SilentlyContinue
+          $pw = (Invoke-WebRequest -Headers @{Authorization="Bearer $env:SYNC_TOKEN"} "$env:SYNC_URL/rustdesk-password.txt").Content.Trim()
+          $rd = "C:\Program Files\RustDesk\rustdesk.exe"
+          Start-Process $rd -ArgumentList "--install-service" -Wait -ErrorAction SilentlyContinue
+          Start-Sleep 8
+          & $rd --password $pw
+          $id = ""
+          for ($i=0; $i -lt 20; $i++) { $id = (& $rd --get-id | Out-String) -replace '\D',''; if ($id) { break }; Start-Sleep 3 }
+          "rustdesk windows id: $id"
+          $id | Out-File "$HOME\machine-state\windows-rustdesk-id.txt"
+          Invoke-WebRequest -Method Put -Headers @{Authorization="Bearer $env:SYNC_TOKEN"} -InFile "$HOME\machine-state\windows-rustdesk-id.txt" "$env:SYNC_URL/windows-rustdesk-id.txt"
+          $ad = "C:\Program Files (x86)\AnyDesk\AnyDesk.exe"
+          if (Test-Path $ad) {
+            echo $pw | & $ad --set-password
+            $adid = (& $ad --get-id | Out-String).Trim()
+            "anydesk windows id: $adid"
+            $adid | Out-File "$HOME\machine-state\windows-anydesk-id.txt"
+            Invoke-WebRequest -Method Put -Headers @{Authorization="Bearer $env:SYNC_TOKEN"} -InFile "$HOME\machine-state\windows-anydesk-id.txt" "$env:SYNC_URL/windows-anydesk-id.txt"
+          }
+      - name: sync loop keep alive
+        shell: pwsh
+        run: |
+          while ($true) {
+            Compress-Archive -Force "$HOME\machine-state\*" "$env:TEMP\state.zip"
+            try {
+              Invoke-WebRequest -Method Put -Headers @{Authorization="Bearer $env:SYNC_TOKEN"} -InFile "$env:TEMP\state.zip" "$env:SYNC_URL/windows-state.zip"
+              Invoke-WebRequest -Method Put -Headers @{Authorization="Bearer $env:SYNC_TOKEN"} -InFile "$HOME\machine-state\windows-proof.txt" "$env:SYNC_URL/windows-proof.txt"
+            } catch { "sync retry" }
+            Start-Sleep 120
+          }
