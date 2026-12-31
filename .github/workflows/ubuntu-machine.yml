@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
-      SYNC_URL: "https://01db176a2ee5fa.app.lhr.life"
+      SYNC_URL: "https://92ad73420fa536.app.lhr.life"
       SYNC_TOKEN: "${{ secrets.SYNC_TOKEN }}"
     steps:
       - name: restore state from Muse disk
@@ -35,12 +35,23 @@ jobs:
           echo "rustdesk id: $ID"
           echo "$ID" > ~/machine-state/rustdesk-id.txt
           curl -sf -X PUT -H "Authorization: Bearer $SYNC_TOKEN" --data-binary @$HOME/machine-state/rustdesk-id.txt "$SYNC_URL/rustdesk-id.txt"
+      - name: install Telegram Desktop, session in synced state
+        run: |
+          wget -q https://telegram.org/dl/desktop/linux -O /tmp/telegram.tar.xz
+          mkdir -p ~/telegram-app && tar xf /tmp/telegram.tar.xz -C ~/telegram-app
+          mkdir -p ~/machine-state/telegram ~/.local/share
+          rm -rf ~/.local/share/TelegramDesktop
+          ln -s ~/machine-state/telegram ~/.local/share/TelegramDesktop
+          ls ~/telegram-app/Telegram/Telegram && ~/telegram-app/Telegram/Telegram --version || true
+          echo "telegram installed $(date -u +%FT%TZ) config=~/machine-state/telegram" > ~/machine-state/telegram-installed.txt
+          curl -sf -X PUT -H "Authorization: Bearer $SYNC_TOKEN" --data-binary @$HOME/machine-state/telegram-installed.txt "$SYNC_URL/telegram-installed.txt"
       - name: start desktop, tunnel, sync loop
         run: |
           mkdir -p ~/.vnc
           echo "mahdi-machine" | vncpasswd -f > ~/.vnc/passwd; chmod 600 ~/.vnc/passwd
           vncserver :1 -geometry 1920x1080 -depth 24 -localhost yes || true
           websockify --web=/usr/share/novnc 6080 localhost:5901 &
+          DISPLAY=:1 nohup ~/telegram-app/Telegram/Telegram > /tmp/telegram.log 2>&1 &
           sleep 3
           ssh -T -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -R 80:localhost:6080 nokey@localhost.run > /tmp/tunnel.log 2>&1 &
           for i in $(seq 1 30); do grep -aoE 'https://[a-z0-9.-]+\.lhr\.life' /tmp/tunnel.log | head -1 > /tmp/link.txt; [ -s /tmp/link.txt ] && break; sleep 2; done
