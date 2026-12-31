@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
-      SYNC_URL: "https://818bc8b27d986d.app.lhr.life"
+      SYNC_URL: "https://01db176a2ee5fa.app.lhr.life"
       SYNC_TOKEN: "${{ secrets.SYNC_TOKEN }}"
     steps:
       - name: restore state from Muse disk
@@ -20,13 +20,26 @@ jobs:
       - name: install desktop and noVNC
         run: |
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xfce4 xfce4-terminal tigervnc-standalone-server novnc websockify xrdp > /tmp/apt.log 2>&1; tail -2 /tmp/apt.log
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xfce4 xfce4-terminal tigervnc-standalone-server novnc websockify xrdp curl wget > /tmp/apt.log 2>&1; tail -2 /tmp/apt.log
+
+      - name: install and start RustDesk
+        run: |
+          wget -q https://github.com/rustdesk/rustdesk/releases/download/1.4.3/rustdesk-1.4.3-x86_64.deb -O /tmp/rustdesk.deb
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq /tmp/rustdesk.deb > /tmp/rustdesk-apt.log 2>&1; tail -2 /tmp/rustdesk-apt.log
+          curl -sf -H "Authorization: Bearer $SYNC_TOKEN" "$SYNC_URL/rustdesk-password.txt" -o /tmp/rpw.txt
+          mkdir -p ~/.vnc; echo "mahdi-machine" | vncpasswd -f > ~/.vnc/passwd; chmod 600 ~/.vnc/passwd; vncserver :1 -geometry 1920x1080 -depth 24 -localhost yes || true; export DISPLAY=:1
+          nohup rustdesk --service > /tmp/rustdesk.log 2>&1 &
+          sleep 8
+          sudo rustdesk --password "$(cat /tmp/rpw.txt)" || rustdesk --password "$(cat /tmp/rpw.txt)" || true
+          for i in $(seq 1 20); do ID=$(rustdesk --get-id 2>/dev/null | tr -dc '0-9'); [ -n "$ID" ] && break; sleep 3; done
+          echo "rustdesk id: $ID"
+          echo "$ID" > ~/machine-state/rustdesk-id.txt
+          curl -sf -X PUT -H "Authorization: Bearer $SYNC_TOKEN" --data-binary @$HOME/machine-state/rustdesk-id.txt "$SYNC_URL/rustdesk-id.txt"
       - name: start desktop, tunnel, sync loop
         run: |
           mkdir -p ~/.vnc
           echo "mahdi-machine" | vncpasswd -f > ~/.vnc/passwd; chmod 600 ~/.vnc/passwd
           vncserver :1 -geometry 1920x1080 -depth 24 -localhost yes || true
-          sudo service xrdp start || true
           websockify --web=/usr/share/novnc 6080 localhost:5901 &
           sleep 3
           ssh -T -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -R 80:localhost:6080 nokey@localhost.run > /tmp/tunnel.log 2>&1 &
