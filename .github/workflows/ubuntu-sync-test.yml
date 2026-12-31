@@ -15,5 +15,5 @@ jobs:
         env: {SYNC_URL: "${{ secrets.SYNC_URL }}", SYNC_TOKEN: "${{ secrets.SYNC_TOKEN }}"}
         run: |
           echo "runner $(hostname) $(date -u +%FT%TZ) ubuntu $(lsb_release -rs) RAM $(free -h | awk 'NR==2{print $2}')" >> ~/machine-state/proof.txt
-          curl -sf -X PUT -H "Authorization: Bearer $SYNC_TOKEN" --data-binary @~/machine-state/proof.txt "$SYNC_URL/proof.txt"
+          curl -sf -X PUT -H "Authorization: Bearer $SYNC_TOKEN" --data-binary @$HOME/machine-state/proof.txt "$SYNC_URL/proof.txt"
           cat ~/machine-state/proof.txt
