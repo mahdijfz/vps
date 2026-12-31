@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
-      SYNC_URL: "https://e966d35a9d6897.app.lhr.life"
+      SYNC_URL: "https://818bc8b27d986d.app.lhr.life"
       SYNC_TOKEN: "${{ secrets.SYNC_TOKEN }}"
     steps:
       - name: restore state from Muse disk
@@ -20,12 +20,13 @@ jobs:
       - name: install desktop and noVNC
         run: |
           sudo apt-get update -qq
-          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xfce4 xfce4-terminal tigervnc-standalone-server novnc websockify > /tmp/apt.log 2>&1; tail -2 /tmp/apt.log
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xfce4 xfce4-terminal tigervnc-standalone-server novnc websockify xrdp > /tmp/apt.log 2>&1; tail -2 /tmp/apt.log
       - name: start desktop, tunnel, sync loop
         run: |
           mkdir -p ~/.vnc
           echo "mahdi-machine" | vncpasswd -f > ~/.vnc/passwd; chmod 600 ~/.vnc/passwd
-          vncserver :1 -geometry 1280x800 -depth 24 -localhost yes || true
+          vncserver :1 -geometry 1920x1080 -depth 24 -localhost yes || true
+          sudo service xrdp start || true
           websockify --web=/usr/share/novnc 6080 localhost:5901 &
           sleep 3
           ssh -T -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -R 80:localhost:6080 nokey@localhost.run > /tmp/tunnel.log 2>&1 &
