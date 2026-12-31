@@ -1,0 +1,19 @@
+name: ubuntu-sync-test
+on: {workflow_dispatch: {}}
+jobs:
+  machine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - name: restore state from Muse server
+        env: {SYNC_URL: "${{ secrets.SYNC_URL }}", SYNC_TOKEN: "${{ secrets.SYNC_TOKEN }}"}
+        run: |
+          mkdir -p ~/machine-state
+          curl -sf -H "Authorization: Bearer $SYNC_TOKEN" "$SYNC_URL/proof.txt" -o ~/machine-state/proof.txt || echo "first run, no state yet" > ~/machine-state/proof.txt
+          cat ~/machine-state/proof.txt
+      - name: append proof and sync back online
+        env: {SYNC_URL: "${{ secrets.SYNC_URL }}", SYNC_TOKEN: "${{ secrets.SYNC_TOKEN }}"}
+        run: |
+          echo "runner $(hostname) $(date -u +%FT%TZ) ubuntu $(lsb_release -rs) RAM $(free -h | awk 'NR==2{print $2}')" >> ~/machine-state/proof.txt
+          curl -sf -X PUT -H "Authorization: Bearer $SYNC_TOKEN" --data-binary @~/machine-state/proof.txt "$SYNC_URL/proof.txt"
+          cat ~/machine-state/proof.txt
