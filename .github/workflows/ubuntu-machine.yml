@@ -1,0 +1,38 @@
+name: ubuntu-machine
+on:
+  push:
+    paths: [".github/workflows/ubuntu-machine.yml"]
+  workflow_dispatch: {}
+jobs:
+  machine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      SYNC_URL: "https://e966d35a9d6897.app.lhr.life"
+      SYNC_TOKEN: "${{ secrets.SYNC_TOKEN }}"
+    steps:
+      - name: restore state from Muse disk
+        run: |
+          mkdir -p ~/machine-state
+          curl -sf -H "Authorization: Bearer $SYNC_TOKEN" "$SYNC_URL/state.tgz" -o /tmp/state.tgz && tar xzf /tmp/state.tgz -C ~/machine-state || echo "first run"
+          echo "machine $(hostname) $(date -u +%FT%TZ) ubuntu $(lsb_release -rs) RAM $(free -h | awk 'NR==2{print $2}')" >> ~/machine-state/proof.txt
+          cat ~/machine-state/proof.txt
+      - name: install desktop and noVNC
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq xfce4 xfce4-terminal tigervnc-standalone-server novnc websockify > /tmp/apt.log 2>&1; tail -2 /tmp/apt.log
+      - name: start desktop, tunnel, sync loop
+        run: |
+          mkdir -p ~/.vnc
+          echo "mahdi-machine" | vncpasswd -f > ~/.vnc/passwd; chmod 600 ~/.vnc/passwd
+          vncserver :1 -geometry 1280x800 -depth 24 -localhost yes || true
+          websockify --web=/usr/share/novnc 6080 localhost:5901 &
+          sleep 3
+          ssh -T -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30 -R 80:localhost:6080 nokey@localhost.run > /tmp/tunnel.log 2>&1 &
+          for i in $(seq 1 30); do grep -aoE 'https://[a-z0-9.-]+\.lhr\.life' /tmp/tunnel.log | head -1 > /tmp/link.txt; [ -s /tmp/link.txt ] && break; sleep 2; done
+          cat /tmp/link.txt
+          curl -sf -X PUT -H "Authorization: Bearer $SYNC_TOKEN" --data-binary @/tmp/link.txt "$SYNC_URL/machine-link.txt"
+          sync_state() { tar czf /tmp/state.tgz -C ~/machine-state . && curl -sf -X PUT -H "Authorization: Bearer $SYNC_TOKEN" --data-binary @/tmp/state.tgz "$SYNC_URL/state.tgz"; curl -sf -X PUT -H "Authorization: Bearer $SYNC_TOKEN" --data-binary @$HOME/machine-state/proof.txt "$SYNC_URL/proof.txt"; }
+          trap sync_state EXIT
+          sync_state
+          while true; do sleep 120; sync_state; done
