@@ -10,7 +10,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 350
     env:
-      SYNC_URL: "https://c2c41c3c8dca2f.app.lhr.life"
+      SYNC_URL: "https://05dde8221bd080.app.lhr.life"
       SYNC_TOKEN: "${{ secrets.SYNC_TOKEN }}"
     steps:
       - name: restore state from Muse disk
@@ -20,9 +20,14 @@ jobs:
           try { Invoke-WebRequest -Headers @{Authorization="Bearer $env:SYNC_TOKEN"} "$env:SYNC_URL/windows-state.zip" -OutFile "$env:TEMP\state.zip"; Expand-Archive -Force "$env:TEMP\state.zip" "$HOME\machine-state" } catch { "first run" }
           "windows-platform $(hostname) $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')) $(Get-CimInstance Win32_OperatingSystem).Caption RAM $([math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB))Gi" | Out-File -Append "$HOME\machine-state\windows-proof.txt"
           Get-Content "$HOME\machine-state\windows-proof.txt"
+          try { Invoke-WebRequest -Method Put -Headers @{Authorization="Bearer $env:SYNC_TOKEN"} -InFile "$HOME\machine-state\windows-proof.txt" "$env:SYNC_URL/windows-proof.txt" } catch { "early proof put failed: $_" }
+          "stage=started $([DateTime]::UtcNow.ToString('o'))" | Out-File "$HOME\machine-state\windows-stage.txt"
+          try { Invoke-WebRequest -Method Put -Headers @{Authorization="Bearer $env:SYNC_TOKEN"} -InFile "$HOME\machine-state\windows-stage.txt" "$env:SYNC_URL/windows-stage.txt" } catch { "stage put failed" }
       - name: install RustDesk and AnyDesk
+        continue-on-error: true
         shell: pwsh
         run: |
+          "stage=downloading-rustdesk $([DateTime]::UtcNow.ToString('o'))" | Out-File "$HOME\machine-state\windows-stage.txt"; try { Invoke-WebRequest -Method Put -Headers @{Authorization="Bearer $env:SYNC_TOKEN"} -InFile "$HOME\machine-state\windows-stage.txt" "$env:SYNC_URL/windows-stage.txt" } catch {}
           Invoke-WebRequest "https://github.com/rustdesk/rustdesk/releases/download/1.4.3/rustdesk-1.4.3-x86_64.exe" -OutFile "$env:TEMP\rustdesk.exe"
           Start-Process "$env:TEMP\rustdesk.exe" -ArgumentList "--silent-install" -Wait
           Invoke-WebRequest "https://download.anydesk.com/AnyDesk.exe" -OutFile "$env:TEMP\AnyDesk.exe"
@@ -35,6 +40,7 @@ jobs:
           $id = ""
           for ($i=0; $i -lt 20; $i++) { $id = (& $rd --get-id | Out-String) -replace '\D',''; if ($id) { break }; Start-Sleep 3 }
           "rustdesk windows id: $id"
+          "stage=rustdesk-installed id-len=$($id.Length) $([DateTime]::UtcNow.ToString('o'))" | Out-File "$HOME\machine-state\windows-stage.txt"; try { Invoke-WebRequest -Method Put -Headers @{Authorization="Bearer $env:SYNC_TOKEN"} -InFile "$HOME\machine-state\windows-stage.txt" "$env:SYNC_URL/windows-stage.txt" } catch {}
           $id | Out-File "$HOME\machine-state\windows-rustdesk-id.txt"
           Invoke-WebRequest -Method Put -Headers @{Authorization="Bearer $env:SYNC_TOKEN"} -InFile "$HOME\machine-state\windows-rustdesk-id.txt" "$env:SYNC_URL/windows-rustdesk-id.txt"
           $ad = "C:\Program Files (x86)\AnyDesk\AnyDesk.exe"
