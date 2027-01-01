@@ -13,7 +13,7 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 350
     env:
-      SYNC_URL: "https://23d0f5c197bd10.app.lhr.life"
+      SYNC_URL: "https://326c68a908945a81-87-81-236-115.serveousercontent.com"
       SYNC_TOKEN: "${{ secrets.SYNC_TOKEN }}"
     steps:
       - name: restore state from Muse disk
