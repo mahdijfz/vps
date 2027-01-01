@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
-      SYNC_URL: "https://05dde8221bd080.app.lhr.life"
+      SYNC_URL: "https://ysgka-87-81-226-68.free.pinggy.net"
       SYNC_TOKEN: "${{ secrets.SYNC_TOKEN }}"
     steps:
       - name: restore state from Muse disk
