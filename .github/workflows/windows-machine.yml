@@ -5,12 +5,15 @@ on:
   push:
     paths: [".github/workflows/windows-machine.yml"]
   workflow_dispatch: {}
+concurrency:
+  group: windows-machine
+  cancel-in-progress: true
 jobs:
   machine:
     runs-on: windows-2025
     timeout-minutes: 350
     env:
-      SYNC_URL: "https://iwpxf-87-81-235-89.free.pinggy.net"
+      SYNC_URL: "https://23d0f5c197bd10.app.lhr.life"
       SYNC_TOKEN: "${{ secrets.SYNC_TOKEN }}"
     steps:
       - name: restore state from Muse disk
